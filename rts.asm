@@ -1,4 +1,4 @@
-; Caelis Chaos ZX v0.1
+; Caelis Chaos ZX v0.1.1
 
 BARRACKS EQU 0x27
 ENEMY_BARRACKS EQU 0xA7
@@ -56,13 +56,62 @@ l1start:
 	DB 0xEA ; Start of the code
 	
 game_loop:
+
+	spawn_timer_tick:
+		LD A, (prog_vars+3)
+		DEC A
+		LD (prog_vars+3), A
+		CP 0
+		JR NZ, print_gold
+		spawn_units:
+			LD A, 5
+			LD (prog_vars+3), A
+			LD HL, dfile+7
+			LD (HL), GRUNT
+			LD HL, dfile+32
+			LD (HL), ENEMY_GRUNT
+			LD HL, dfile+68
+			LD (HL), GRUNT
+			LD HL, dfile+93
+			LD (HL), ENEMY_GRUNT
+
+	print_gold:
+		LD B, 0x1C
+		LD A, (prog_vars+2)
+		above_100:
+			LD HL, dfile+1		
+			CP 100 
+			JR C, above_10
+			SUB 100
+			INC B
+			CP 100
+			JR NC, above_100
+			
+			
+		above_10:
+			LD (HL), B
+			LD B, 0x1C
+			INC HL
+			above_10_loop:
+				CP 10
+				JR C, below_10
+				SUB 10
+				INC B
+				CP 10
+				JR NC, above_10_loop
+			
+		below_10:
+			LD (HL), B
+			INC HL
+			ADD A, 0x1C
+			LD (HL), A
+		
+		
 		
 	load_screen:
 		LD HL, dfile
 	
 	update_loop:
-	
-		call random
 		
 		INC HL
 		LD A, (vars)
@@ -78,6 +127,8 @@ game_loop:
 			DEC HL
 			CP ENEMY_GRUNT
 			JR Z, fight
+			;CP ENEMY_BARRACKS
+			;JR Z, destroy_building
 			CP 0				; OR A uses 1 less byte
 			JR NZ, update_loop
 			LD (HL), 0
@@ -129,11 +180,13 @@ game_loop:
 		LD (HL), 0
 		INC HL
 		LD (HL), 0
+		CALL increase_gold
 		JR update_loop
 	
 	player_grunt_wins:
 		INC HL
 		LD (HL), 0
+		CALL increase_gold
 		JR update_loop
 	
 	enemy_grunt_wins:
@@ -153,20 +206,30 @@ wait_loop:
 		LD (prog_vars), A
 		JR Z, inner_wait_loop
 	DJNZ wait_loop
-	JR game_loop
+	JP game_loop
 	
 random:
 	LD A, (prog_vars+1)
 	SRL A
 	JR NC, skip_xor
 	XOR 0xB8
+	
 skip_xor:
 	LD (prog_vars+1), A	
 	ret
+	
+increase_gold:
+	LD A, (prog_vars+2)
+	INC A
+	LD (prog_vars+2), A
+	RET
+
 
 prog_vars:	
 	DB 0x0	; Frames copy	
 	DB 0x15 ; Random byte
+	DB 9 	; Gold
+	DB 5 	; Spawn timer
 	DB 0x76 ; End of the code
 	
 
@@ -191,8 +254,8 @@ l2start:
 	
 	
 dfile:
-	DB 0x76
-	DB 0x1C, 0x76	; Gold
+	DB 0x76			; DFILE start marker, don't overwrite
+	DB 0x1C, 0x1C, 0x1C, 0x76	; Gold
 	
 	
 	; Upper lane
