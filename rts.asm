@@ -1,11 +1,20 @@
-; Caelis Chaos ZX v0.1.1
+; Caelis Chaos ZX v0.1.2
 
-BARRACKS EQU 0x27
-ENEMY_BARRACKS EQU 0xA7
+BARRACKS_LEVELS EQU 3
+BARRACKS_ONE EQU 0x1D
+ENEMY_BARRACKS_ONE EQU 0x9D
+BARRACKS_TWO EQU 0x1E
+ENEMY_BARRACKS_TWO EQU 0x9E
+BARRACKS_THREE EQU 0x1F
+ENEMY_BARRACKS_THREE EQU 0x9F
 FORTRESS EQU 0x2B
 ENEMY_FORTRESS EQU 0xAB
 GRUNT EQU 0x2C
 ENEMY_GRUNT EQU 0xAC
+KNIGHT EQU 0x30
+ENEMY_KNIGHT EQU 0xB0
+LANE_WON EQU 0x3C
+LANE_WON_ENEMY EQU 0xBC
 
 ORG 16393
 
@@ -57,6 +66,19 @@ l1start:
 	
 game_loop:
 
+	input_detection:
+		LD A, 0xF7
+		IN A, (0xFE)
+		BIT 0, A
+		LD HL, upper_lane+1
+		JP Z, upgrade_barracks
+		BIT 1, A
+		LD HL, fortress_lane+1
+		JP Z, upgrade_barracks
+		BIT 2, A
+		LD HL, lower_lane+1
+		JP Z, upgrade_barracks
+
 	spawn_timer_tick:
 		LD A, (prog_vars+3)
 		DEC A
@@ -66,14 +88,59 @@ game_loop:
 		spawn_units:
 			LD A, 5
 			LD (prog_vars+3), A
-			LD HL, dfile+7
-			LD (HL), GRUNT
-			LD HL, dfile+32
-			LD (HL), ENEMY_GRUNT
-			LD HL, dfile+68
-			LD (HL), GRUNT
-			LD HL, dfile+93
-			LD (HL), ENEMY_GRUNT
+			upper_lane_player:
+				LD HL, upper_lane+1
+				LD A, (HL)
+				SUB BARRACKS_ONE
+				CP BARRACKS_LEVELS
+				JR NC, upper_lane_enemy
+				INC HL
+				LD (HL), GRUNT
+				
+			upper_lane_enemy:
+				LD HL, upper_lane+28
+				LD A, (HL)
+				SUB ENEMY_BARRACKS_ONE
+				CP BARRACKS_LEVELS
+				JR NC, fortress_lane_player
+				DEC HL
+				LD (HL), ENEMY_GRUNT
+				
+			fortress_lane_player:
+				LD HL, fortress_lane+1
+				LD A, (HL)
+				SUB BARRACKS_ONE
+				CP BARRACKS_LEVELS
+				JR NC, fortress_lane_enemy
+				INC HL
+				LD (HL), GRUNT
+				
+			fortress_lane_enemy:
+				LD HL, fortress_lane+28
+				LD A, (HL)
+				SUB ENEMY_BARRACKS_ONE
+				CP BARRACKS_LEVELS
+				JR NC, lower_lane_player
+				DEC HL
+				LD (HL), ENEMY_GRUNT
+				
+			lower_lane_player:
+				LD HL, lower_lane+1
+				LD A, (HL)
+				SUB BARRACKS_ONE
+				CP BARRACKS_LEVELS
+				JR NC, lower_lane_enemy
+				INC HL
+				LD (HL), GRUNT
+				
+			lower_lane_enemy:	
+				LD HL, lower_lane+28
+				LD A, (HL)
+				SUB ENEMY_BARRACKS_ONE
+				CP BARRACKS_LEVELS
+				JR NC, print_gold
+				DEC HL
+				LD (HL), ENEMY_GRUNT
 
 	print_gold:
 		LD B, 0x1C
@@ -116,7 +183,7 @@ game_loop:
 		INC HL
 		LD A, (vars)
 		CP (HL)
-		JR Z, wait_start
+		JP Z, wait_start
 		
 		LD A, (HL)
 		grunt:
@@ -126,9 +193,13 @@ game_loop:
 			LD A, (HL)
 			DEC HL
 			CP ENEMY_GRUNT
-			JR Z, fight
-			;CP ENEMY_BARRACKS
-			;JR Z, destroy_building
+			JP Z, fight
+			CP ENEMY_BARRACKS_ONE
+			JR Z, destroy_enemy_building
+			CP ENEMY_BARRACKS_TWO
+			JR Z, destroy_enemy_building
+			CP ENEMY_BARRACKS_THREE
+			JR Z, destroy_enemy_building
 			CP 0				; OR A uses 1 less byte
 			JR NZ, update_loop
 			LD (HL), 0
@@ -141,6 +212,12 @@ game_loop:
 			DEC HL
 			LD A, (HL)
 			INC HL
+			CP BARRACKS_ONE
+			JR Z, destroy_player_building
+			CP BARRACKS_TWO
+			JR Z, destroy_player_building
+			CP BARRACKS_THREE
+			JR Z, destroy_player_building
 			CP 0
 			JR NZ, update_loop
 			LD (HL), 0
@@ -148,14 +225,14 @@ game_loop:
 			LD (HL), ENEMY_GRUNT
 			JR update_loop
 		barracks:
-			CP BARRACKS
+			CP BARRACKS_ONE
 			JR NZ, enemy_barracks
-			;LD (HL), ENEMY_BARRACKS
+			;LD (HL), ENEMY_BARRACKS_ONE
 			JR update_loop
 		enemy_barracks:
-			CP ENEMY_BARRACKS
+			CP ENEMY_BARRACKS_ONE
 			JR NZ, fortress
-			;LD (HL), BARRACKS
+			;LD (HL), BARRACKS_ONE
 			JR update_loop
 		fortress:
 			CP FORTRESS
@@ -169,6 +246,44 @@ game_loop:
 		no_building:
 			JR update_loop
 			
+	upgrade_barracks:
+		LD A, (HL)
+		CP BARRACKS_ONE
+		JR Z, upgrade_barracks_one
+		CP BARRACKS_TWO
+		JR Z, upgrade_barracks_two
+		JP spawn_timer_tick
+		
+	upgrade_barracks_one:
+		LD A, (prog_vars+2)
+		CP 15
+		JR C, update_loop
+		INC (HL)
+		SUB 15
+		LD (prog_vars+2), A
+		JP spawn_timer_tick
+		
+	upgrade_barracks_two:
+		LD A, (prog_vars+2)
+		CP 40
+		JP C, update_loop
+		INC (HL)
+		SUB 40
+		LD (prog_vars+2), A
+		JP spawn_timer_tick
+			
+	destroy_enemy_building:
+		LD (HL), 0
+		INC HL
+		LD (HL), LANE_WON
+		JP update_loop
+		
+	destroy_player_building:
+		LD (HL), 0
+		DEC HL
+		LD (HL), LANE_WON_ENEMY
+		JP update_loop
+			
 	fight:
 		call random
 		CP 128
@@ -181,17 +296,17 @@ game_loop:
 		INC HL
 		LD (HL), 0
 		CALL increase_gold
-		JR update_loop
+		JP update_loop
 	
 	player_grunt_wins:
 		INC HL
 		LD (HL), 0
 		CALL increase_gold
-		JR update_loop
+		JP update_loop
 	
 	enemy_grunt_wins:
 		LD (HL), 0
-		JR update_loop
+		JP update_loop
 	
 
 ; WAIT for 15 frames
@@ -260,21 +375,21 @@ dfile:
 	
 	; Upper lane
 	upper_lane:
-		DB 0, BARRACKS, GRUNT
-		DEFS 24, 0
-		DB ENEMY_GRUNT, ENEMY_BARRACKS, 0x76
+		DB 0, BARRACKS_ONE
+		DEFS 26, 0
+		DB ENEMY_BARRACKS_ONE, 0x76
 	
 	; Fortress lane
 	fortress_lane:
-		DB FORTRESS
-		DEFS 28, 0
-		DB ENEMY_FORTRESS, 0x76
+		DB FORTRESS, BARRACKS_ONE
+		DEFS 26, 0
+		DB ENEMY_BARRACKS_ONE, ENEMY_FORTRESS, 0x76
 	
 	; Lower lane
 	lower_lane:
-		DB 0, BARRACKS, GRUNT
-		DEFS 24, 0
-		DB ENEMY_GRUNT, ENEMY_BARRACKS, 0x76
+		DB 0, BARRACKS_ONE
+		DEFS 26, 0
+		DB ENEMY_BARRACKS_ONE, 0x76
 	
 	DEFS 20, 0x76
 
