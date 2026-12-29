@@ -1,4 +1,4 @@
-; Caelis Chaos ZX v0.1.2
+; Caelis Chaos ZX v0.1.3
 
 BARRACKS_LEVELS EQU 3
 BARRACKS_ONE EQU 0x1D
@@ -84,7 +84,7 @@ game_loop:
 		DEC A
 		LD (prog_vars+3), A
 		CP 0
-		JR NZ, print_gold
+		JP NZ, print_gold
 		spawn_units:
 			LD A, 5
 			LD (prog_vars+3), A
@@ -92,55 +92,69 @@ game_loop:
 				LD HL, upper_lane+1
 				LD A, (HL)
 				SUB BARRACKS_ONE
-				CP BARRACKS_LEVELS
-				JR NC, upper_lane_enemy
-				INC HL
-				LD (HL), GRUNT
+				CP 0
+				CALL Z, spawn_grunt
+				CP 1
+				CALL Z, spawn_knight
+				CP 2
+				CALL Z, spawn_knight
 				
 			upper_lane_enemy:
 				LD HL, upper_lane+28
 				LD A, (HL)
 				SUB ENEMY_BARRACKS_ONE
-				CP BARRACKS_LEVELS
-				JR NC, fortress_lane_player
-				DEC HL
-				LD (HL), ENEMY_GRUNT
+				CP 0
+				CALL Z, spawn_enemy_grunt
+				CP 1
+				CALL Z, spawn_enemy_knight
+				CP 2
+				CALL Z, spawn_enemy_knight
 				
 			fortress_lane_player:
 				LD HL, fortress_lane+1
 				LD A, (HL)
 				SUB BARRACKS_ONE
-				CP BARRACKS_LEVELS
-				JR NC, fortress_lane_enemy
-				INC HL
-				LD (HL), GRUNT
+				CP 0
+				CALL Z, spawn_grunt
+				CP 1
+				CALL Z, spawn_knight
+				CP 2
+				CALL Z, spawn_knight
 				
 			fortress_lane_enemy:
 				LD HL, fortress_lane+28
 				LD A, (HL)
 				SUB ENEMY_BARRACKS_ONE
 				CP BARRACKS_LEVELS
-				JR NC, lower_lane_player
-				DEC HL
-				LD (HL), ENEMY_GRUNT
+				CP 0
+				CALL Z, spawn_enemy_grunt
+				CP 1
+				CALL Z, spawn_enemy_knight
+				CP 2
+				CALL Z, spawn_enemy_knight
 				
 			lower_lane_player:
 				LD HL, lower_lane+1
 				LD A, (HL)
 				SUB BARRACKS_ONE
-				CP BARRACKS_LEVELS
-				JR NC, lower_lane_enemy
-				INC HL
-				LD (HL), GRUNT
+				CP 0
+				CALL Z, spawn_grunt
+				CP 1
+				CALL Z, spawn_knight
+				CP 2
+				CALL Z, spawn_knight
 				
 			lower_lane_enemy:	
 				LD HL, lower_lane+28
 				LD A, (HL)
 				SUB ENEMY_BARRACKS_ONE
 				CP BARRACKS_LEVELS
-				JR NC, print_gold
-				DEC HL
-				LD (HL), ENEMY_GRUNT
+				CP 0
+				CALL Z, spawn_enemy_grunt
+				CP 1
+				CALL Z, spawn_enemy_knight
+				CP 2
+				CALL Z, spawn_enemy_knight
 
 	print_gold:
 		LD B, 0x1C
@@ -193,13 +207,15 @@ game_loop:
 			LD A, (HL)
 			DEC HL
 			CP ENEMY_GRUNT
-			JP Z, fight
+			JP Z, grunt_grunt_fight
+			CP ENEMY_KNIGHT
+			JP Z, grunt_knight_fight
 			CP ENEMY_BARRACKS_ONE
-			JR Z, destroy_enemy_building
+			JP Z, destroy_enemy_building
 			CP ENEMY_BARRACKS_TWO
-			JR Z, destroy_enemy_building
+			JP Z, destroy_enemy_building
 			CP ENEMY_BARRACKS_THREE
-			JR Z, destroy_enemy_building
+			JP Z, destroy_enemy_building
 			CP 0				; OR A uses 1 less byte
 			JR NZ, update_loop
 			LD (HL), 0
@@ -208,6 +224,46 @@ game_loop:
 			JR update_loop
 		enemy_grunt:
 			CP ENEMY_GRUNT
+			JR NZ, knight
+			DEC HL
+			LD A, (HL)
+			INC HL
+			CP BARRACKS_ONE
+			JP Z, destroy_player_building
+			CP BARRACKS_TWO
+			JP Z, destroy_player_building
+			CP BARRACKS_THREE
+			JP Z, destroy_player_building
+			CP 0
+			JR NZ, update_loop
+			LD (HL), 0
+			DEC HL
+			LD (HL), ENEMY_GRUNT
+			JR update_loop
+		knight:
+			CP KNIGHT
+			JR NZ, enemy_knight
+			INC HL
+			LD A, (HL)
+			DEC HL
+			CP ENEMY_GRUNT
+			JP Z, knight_grunt_fight
+			CP ENEMY_KNIGHT
+			JP Z, knight_knight_fight
+			CP ENEMY_BARRACKS_ONE
+			JP Z, destroy_enemy_building
+			CP ENEMY_BARRACKS_TWO
+			JP Z, destroy_enemy_building
+			CP ENEMY_BARRACKS_THREE
+			JP Z, destroy_enemy_building
+			CP 0				; OR A uses 1 less byte
+			JR NZ, update_loop
+			LD (HL), 0
+			INC HL
+			LD (HL), KNIGHT
+			JR update_loop
+		enemy_knight:
+			CP ENEMY_KNIGHT
 			JR NZ, barracks
 			DEC HL
 			LD A, (HL)
@@ -219,33 +275,53 @@ game_loop:
 			CP BARRACKS_THREE
 			JR Z, destroy_player_building
 			CP 0
-			JR NZ, update_loop
+			JP NZ, update_loop
 			LD (HL), 0
 			DEC HL
-			LD (HL), ENEMY_GRUNT
-			JR update_loop
+			LD (HL), ENEMY_KNIGHT
+			JP update_loop
 		barracks:
 			CP BARRACKS_ONE
 			JR NZ, enemy_barracks
 			;LD (HL), ENEMY_BARRACKS_ONE
-			JR update_loop
+			JP update_loop
 		enemy_barracks:
 			CP ENEMY_BARRACKS_ONE
 			JR NZ, fortress
 			;LD (HL), BARRACKS_ONE
-			JR update_loop
+			JP update_loop
 		fortress:
 			CP FORTRESS
 			JR NZ, enemy_fortress
 			;LD (HL), ENEMY_FORTRESS
-			JR update_loop
+			JP update_loop
 		enemy_fortress:
 			CP ENEMY_FORTRESS
 			JR NZ, no_building
 			;LD (HL), FORTRESS
 		no_building:
-			JR update_loop
-			
+			JP update_loop
+	
+	spawn_grunt:
+		INC HL
+		LD (HL), GRUNT
+		RET
+		
+	spawn_enemy_grunt:
+		DEC HL
+		LD (HL), ENEMY_GRUNT
+		RET
+		
+	spawn_knight:
+		INC HL
+		LD (HL), KNIGHT
+		RET
+		
+	spawn_enemy_knight:
+		DEC HL
+		LD (HL), ENEMY_KNIGHT
+		RET	
+		
 	upgrade_barracks:
 		LD A, (HL)
 		CP BARRACKS_ONE
@@ -257,7 +333,7 @@ game_loop:
 	upgrade_barracks_one:
 		LD A, (prog_vars+2)
 		CP 15
-		JR C, update_loop
+		JP C, update_loop
 		INC (HL)
 		SUB 15
 		LD (prog_vars+2), A
@@ -284,12 +360,30 @@ game_loop:
 		LD (HL), LANE_WON_ENEMY
 		JP update_loop
 			
-	fight:
+	grunt_grunt_fight:
 		call random
 		CP 128
+		JR decide_winner
+		
+	grunt_knight_fight:
+		call random
+		CP 64
+		JR decide_winner
+		
+	knight_grunt_fight:
+		call random
+		CP 192
+		JR decide_winner
+		
+	knight_knight_fight:
+		call random
+		CP 128
+		JR decide_winner
+		
+	decide_winner:
 		JR Z, tie
-		JR C, player_grunt_wins
-		JR NC, enemy_grunt_wins
+		JR C, player_unit_wins
+		JR NC, enemy_unit_wins
 	
 	tie:
 		LD (HL), 0
@@ -298,13 +392,13 @@ game_loop:
 		CALL increase_gold
 		JP update_loop
 	
-	player_grunt_wins:
+	player_unit_wins:
 		INC HL
 		LD (HL), 0
 		CALL increase_gold
 		JP update_loop
-	
-	enemy_grunt_wins:
+		
+	enemy_unit_wins:
 		LD (HL), 0
 		JP update_loop
 	
